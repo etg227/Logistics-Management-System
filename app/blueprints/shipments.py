@@ -276,6 +276,7 @@ def resolve(shipment_id):
         resolve_failed_delivery(
             shipment, current_user.id, action=request.form.get("action", ""),
             driver=driver, note=request.form.get("note", ""),
+            destination=request.form.get("destination"),
         )
         flash("Failed delivery resolved.", "success")
     except WorkflowError as exc:
