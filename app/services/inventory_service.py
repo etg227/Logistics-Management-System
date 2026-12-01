@@ -1,3 +1,4 @@
+
 """Stock and ledger changes are committed together by the calling route."""
 from datetime import datetime, timezone
 
@@ -10,12 +11,23 @@ class InventoryError(ValueError):
     pass
 
 
+def _notify_low_stock(item, quantity):
+    if quantity <= item.reorder_level:
+        users = db.session.scalars(db.select(User).where(
+            User.role.in_(["admin", "staff"]), User.is_active.is_(True))).all()
+        for user in users:
+            create_notification(user.id, "Low inventory alert",
+                                f"{item.name} ({item.sku}) at {item.warehouse.name} is at {quantity} {item.unit}.",
+                                category="inventory")
+
+
 def record_opening_balance(item, actor_id):
     db.session.flush()
     db.session.add(InventoryMovement(
         item_id=item.id, actor_id=actor_id, movement_type="opening",
         quantity_before=0, quantity_change=item.quantity, quantity_after=item.quantity,
         reason="Opening balance for new inventory item"))
+    _notify_low_stock(item, item.quantity)
 
 
 def change_stock(item, *, actor_id, operation, quantity, reason, expected_version=None):
@@ -58,10 +70,4 @@ def change_stock(item, *, actor_id, operation, quantity, reason, expected_versio
         item_id=item.id, actor_id=actor_id, movement_type=operation,
         quantity_before=before, quantity_change=after - before,
         quantity_after=after, reason=reason))
-    if after <= item.reorder_level:
-        users = db.session.scalars(db.select(User).where(
-            User.role.in_(["admin", "staff"]), User.is_active.is_(True))).all()
-        for user in users:
-            create_notification(user.id, "Low inventory alert",
-                                f"{item.name} ({item.sku}) at {item.warehouse.name} is at {after} {item.unit}.",
-                                category="inventory")
+    _notify_low_stock(item, after)

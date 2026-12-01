@@ -123,16 +123,23 @@ def mark_delivery_failed(shipment, actor_id, *, reason, note="", location=""):
     db.session.commit()
 
 
-def resolve_failed_delivery(shipment, actor_id, *, action, driver=None, note=""):
+def resolve_failed_delivery(shipment, actor_id, *, action, driver=None, note="", destination=None):
     if shipment.status != DELIVERY_FAILED:
         raise WorkflowError("Only failed deliveries can be resolved.")
     note = _validate_optional_text(note, 160, "Resolution note")
     if action == "redeliver":
         if driver is None or driver.role != "driver" or not driver.is_active:
             raise WorkflowError("Select an active driver for redelivery.")
+        if destination is not None:
+            destination = _validate_optional_text(destination, 255, "Delivery address")
+            if not destination:
+                raise WorkflowError("Delivery address is required.")
         shipment.driver_id = driver.id
         shipment.status = ASSIGNED
         message = f"Redelivery assigned to {driver.full_name}"
+        if destination is not None and destination != shipment.destination:
+            shipment.destination = destination
+            message += ". Delivery address updated"
     elif action == "return":
         shipment.status = RETURNED
         message = "Returned to sender"

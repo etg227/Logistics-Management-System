@@ -16,7 +16,8 @@ from app.services.delivery_monitoring import overdue_conditions
 from app.services.shipment_service import (
     WorkflowError, advance_delivery, assign_driver, cancel_shipment,
     create_shipment, mark_delivery_failed, resolve_failed_delivery,
-    populate_customer_choices, extract_shipment_form_data, 
+    populate_customer_choices, extract_shipment_form_data,
+    calculate_shipping_cost,
 )
 
 shipments_bp = Blueprint("shipments", __name__, url_prefix="/shipments")
@@ -196,6 +197,7 @@ def edit(shipment_id):
             shipment.customer_id = customer.id
             for key, value in extract_shipment_form_data(form).items():
                 setattr(shipment, key, value)
+            shipment.shipping_cost = calculate_shipping_cost(shipment.weight_kg)
             db.session.commit()
             flash("Shipment details updated.", "success")
             return redirect(url_for("shipments.detail", shipment_id=shipment.id))
@@ -274,6 +276,7 @@ def resolve(shipment_id):
         resolve_failed_delivery(
             shipment, current_user.id, action=request.form.get("action", ""),
             driver=driver, note=request.form.get("note", ""),
+            destination=request.form.get("destination"),
         )
         flash("Failed delivery resolved.", "success")
     except WorkflowError as exc:
