@@ -20,6 +20,8 @@ def _populate(form):
     form.shipment_id.choices = [(0, "No shipment linked")] + [
         (s.id, f"{s.tracking_number} - {s.recipient_name}") for s in shipments
     ]
+    form.shipment_costs = {s.id: s.shipping_cost for s in shipments}
+    
 
 
 @invoices_bp.get("/")
