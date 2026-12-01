@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.admin_forms import CreateUserForm, ResetPasswordForm, UserDetailsForm
 from app.extensions import db
-from app.models import Customer, User
+from app.models import Customer, Notification, User
 from app.permissions import roles_required
 from app.services.user_management import (
     UserManagementError, email_taken, normalize_email, validate_user_change,
@@ -101,16 +101,21 @@ def edit(user_id):
         elif form.role.data == "customer" and db.session.get(Customer, form.customer_id.data) is None:
             form.customer_id.errors.append("Select an existing customer record.")
         else:
+            new_customer_id = form.customer_id.data if form.role.data == "customer" else None
+            access_changed = user.role != form.role.data or user.customer_id != new_customer_id
             try:
-                user.customer_id = form.customer_id.data if form.role.data == "customer" else None
+                user.customer_id = new_customer_id
                 validate_user_change(user, current_user, new_role=form.role.data)
             except UserManagementError as exc:
+                db.session.rollback()
                 form.role.errors.append(str(exc))
             else:
                 user.full_name = full_name
                 user.email = email
                 user.role = form.role.data
                 try:
+                    if access_changed:
+                        db.session.execute(db.delete(Notification).where(Notification.user_id == user.id))
                     db.session.commit()
                 except IntegrityError:
                     db.session.rollback()
